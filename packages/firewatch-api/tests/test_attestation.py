@@ -102,10 +102,12 @@ class FakeConfigStore:
         self,
         ollama_base_url: str = "http://127.0.0.1:11434",
         ollama_model: str = "qwen3:14b",
+        ai_enabled: bool = True,
     ) -> None:
         self._runtime_data: dict[str, Any] = {
             "ollama_base_url": ollama_base_url,
             "ollama_model": ollama_model,
+            "ai_enabled": ai_enabled,
         }
 
     def get_runtime(self) -> Any:
@@ -250,6 +252,28 @@ def test_endpoint_validated_local_for_rfc1918() -> None:
     resp = client.get("/ai/engine")
     assert resp.status_code == 200
     assert resp.json()["endpoint_validated_local"] is True
+
+
+def test_ai_disabled_engine_does_not_resolve_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
+    """AI-off attestation must not perform DNS resolution."""
+    import socket
+
+    calls: list[tuple[Any, ...]] = []
+
+    def fail_if_resolved(*args: Any, **kwargs: Any) -> Any:
+        calls.append(args)
+        raise AssertionError("DNS resolution must be skipped when AI is disabled")
+
+    monkeypatch.setattr(socket, "getaddrinfo", fail_if_resolved)
+    client = _make_client(
+        FakeConfigStore(ollama_base_url="http://ollama:11434", ai_enabled=False)
+    )
+
+    resp = client.get("/ai/engine")
+
+    assert resp.status_code == 200
+    assert resp.json()["endpoint_validated_local"] is None
+    assert calls == []
 
 
 # ---------------------------------------------------------------------------

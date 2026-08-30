@@ -136,7 +136,7 @@ def _is_local_host(host: str) -> bool:
         return False
 
 
-def _endpoint_validated_local(base_url: str) -> bool:
+def _endpoint_validated_local(base_url: str, *, ai_enabled: bool = True) -> bool | None:
     """Return True when the endpoint host is a validated local address (ADR-0022).
 
     Uses ``_is_local_host`` (this module) — the same proof the dial boundary
@@ -144,6 +144,9 @@ def _endpoint_validated_local(base_url: str) -> bool:
     the claim is provable from the actual current config value, not asserted
     unconditionally.
     """
+    if not ai_enabled:
+        return None
+
     parsed = urlparse(base_url)
     host = parsed.hostname or ""
     if not host:
@@ -190,7 +193,9 @@ def build_attestation_dto(
         "model": runtime.ollama_model,
         "runtime_profile": _runtime_profile_from_base_url(base_url),
         "endpoint_host": _endpoint_host_from_base_url(base_url),
-        "endpoint_validated_local": _endpoint_validated_local(base_url),
+        "endpoint_validated_local": _endpoint_validated_local(
+            base_url, ai_enabled=getattr(runtime, "ai_enabled", True)
+        ),
         # Ledger fields: None until #407 ledger is wired in.
         "analyses_count": None,
         "last_analysis_at": None,
